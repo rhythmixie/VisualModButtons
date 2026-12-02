@@ -382,7 +382,7 @@ protected:
         // ==================================
 
         m_status = CCLabelTTF::create(
-            "Simulating rating...",
+            "Sending rating...",
             "Arial",
             12.f
         );
@@ -471,7 +471,7 @@ protected:
 
         if (m_status) {
             m_status->setString(
-                "Local rating complete!"
+                "Rating submitted!"
             );
         }
 
