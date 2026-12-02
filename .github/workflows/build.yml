@@ -3,12 +3,21 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: geode-sdk/build-geode-mod@main
         with:
           sdk: v6.1.0
           target: Win64
+
+      - name: Upload compiled mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: VisualModButtons-Windows
+          path: '**/*.geode'
+          if-no-files-found: error
