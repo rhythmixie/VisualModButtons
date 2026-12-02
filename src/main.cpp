@@ -45,7 +45,6 @@ protected:
             return false;
         }
 
-        // Loading circle.
         auto spinner = CCSprite::create(
             "loadingCircle.png"
         );
@@ -76,7 +75,6 @@ protected:
             )
         );
 
-        // Loading message.
         m_status = CCLabelTTF::create(
             "Sending rating...",
             "Arial",
@@ -84,27 +82,11 @@ protected:
         );
 
         m_status->setPosition(
-            CCPoint(102.5f, 23.f)
+            CCPoint(102.5f, 25.f)
         );
 
         m_mainLayer->addChild(m_status, 3);
 
-        // Small local simulation indicator.
-        auto localLabel = CCLabelTTF::create(
-            "Local preview",
-            "Arial",
-            6.f
-        );
-
-        localLabel->setOpacity(150);
-
-        localLabel->setPosition(
-            CCPoint(102.5f, 9.f)
-        );
-
-        m_mainLayer->addChild(localLabel, 3);
-
-        // Simulated loading duration.
         this->runAction(
             CCSequence::create(
                 CCDelayTime::create(1.5f),
@@ -143,7 +125,7 @@ protected:
                 CCPoint(102.5f, 65.f)
             );
 
-            check->setScale(1.1f);
+            check->setScale(1.5f);
 
             m_mainLayer->addChild(check, 4);
         } else {
@@ -169,6 +151,7 @@ protected:
             );
         }
 
+        // Local simulation only.
         // No network requests.
         // No real rating is submitted.
     }
@@ -188,7 +171,7 @@ public:
 };
 
 // ==========================================
-// MODERATOR RATING INTERFACE
+// MOD: SUGGEST STARS
 // ==========================================
 
 class VisualRatePopup : public geode::Popup {
@@ -208,7 +191,6 @@ protected:
             return false;
         }
 
-        // Original moderator popup title.
         this->setTitle(
             "Mod: Suggest Stars",
             "bigFont.fnt",
@@ -294,9 +276,6 @@ protected:
             m_mainLayer->addChild(m_face, 3);
         }
 
-        // The difficulty texture already includes
-        // its name, so no extra label is created.
-
         // ==================================
         // CANCEL BUTTON
         // ==================================
@@ -351,7 +330,6 @@ protected:
 
         m_starsMenu->addChild(m_submit);
 
-        // Hide default close button.
         if (m_closeBtn) {
             m_closeBtn->setVisible(false);
             m_closeBtn->setEnabled(false);
@@ -379,7 +357,10 @@ protected:
             return;
         }
 
-        // Update selected button color.
+        // Replace the background texture instead
+        // of tinting the entire button.
+        // Numbers and borders remain white.
+
         for (
             auto object :
             m_starsMenu->getChildrenExt()
@@ -399,14 +380,40 @@ protected:
                     button->getNormalImage()
                 );
 
-            if (sprite) {
-                sprite->setColor(
-                    tag == m_selectedStars
-                        ? ccc3(120, 255, 120)
-                        : ccc3(255, 255, 255)
+            if (!sprite)
+                continue;
+
+            auto replacement = ButtonSprite::create(
+                std::to_string(tag).c_str(),
+                25,
+                0,
+                0.55f,
+                true,
+                "bigFont.fnt",
+                tag == m_selectedStars
+                    ? "GJ_button_01.png"
+                    : "GJ_button_04.png",
+                30.f
+            );
+
+            if (replacement) {
+                replacement->setScaleX(
+                    sprite->getScaleX()
+                );
+
+                replacement->setScaleY(
+                    sprite->getScaleY()
+                );
+
+                button->setNormalImage(
+                    replacement
                 );
             }
         }
+
+        // ==================================
+        // DIFFICULTY FACE
+        // ==================================
 
         const char* faceName =
             "difficulty_00_btn_001.png";
@@ -451,7 +458,6 @@ protected:
                 break;
         }
 
-        // Replace difficulty face.
         auto newFace = getGameSprite(faceName);
 
         if (newFace) {
@@ -472,7 +478,6 @@ protected:
             m_mainLayer->addChild(m_face, 3);
         }
 
-        // Enable Submit.
         if (m_submit) {
             m_submit->setEnabled(true);
 
@@ -489,24 +494,13 @@ protected:
         }
     }
 
-    // ======================================
-    // CANCEL
-    // ======================================
-
     void onCancel(CCObject* sender) {
         this->onClose(sender);
     }
 
-    // ======================================
-    // LOCAL SUBMIT
-    // ======================================
-
     void onSubmitLocal(CCObject*) {
         if (m_selectedStars == 0)
             return;
-
-        // Keep the rating interface visible
-        // behind the simulated loading popup.
 
         auto popup =
             LocalRatingLoadingPopup::create();
@@ -535,13 +529,235 @@ public:
 };
 
 // ==========================================
-// MODERATOR STAR BUTTON
+// MOD: RATE DEMON
+// ==========================================
+
+class VisualDemonPopup : public geode::Popup {
+protected:
+    CCMenuItemSpriteExtra* m_submit = nullptr;
+    CCSprite* m_marker = nullptr;
+
+    int m_selected = 0;
+
+    bool init() {
+        if (!Popup::init(
+            380.f,
+            180.f,
+            "GJ_square01.png"
+        )) {
+            return false;
+        }
+
+        this->setTitle(
+            "Mod: Rate Demon",
+            "bigFont.fnt",
+            0.95f
+        );
+
+        auto menu = CCMenu::create();
+
+        menu->setPosition(
+            CCPoint(0.f, 0.f)
+        );
+
+        m_mainLayer->addChild(menu, 2);
+
+        // ==================================
+        // DEMON DIFFICULTIES
+        // ==================================
+
+        const char* faces[] = {
+            "difficulty_07_btn_001.png",
+            "difficulty_08_btn_001.png",
+            "difficulty_06_btn_001.png",
+            "difficulty_09_btn_001.png",
+            "difficulty_10_btn_001.png"
+        };
+
+        for (int i = 0; i < 5; ++i) {
+            auto face = getGameSprite(faces[i]);
+
+            if (!face)
+                continue;
+
+            face->setScale(1.15f);
+
+            auto button =
+                CCMenuItemSpriteExtra::create(
+                    face,
+                    this,
+                    menu_selector(
+                        VisualDemonPopup::onSelect
+                    )
+                );
+
+            button->setTag(i + 1);
+
+            button->setPosition(
+                CCPoint(
+                    65.f + i * 62.f,
+                    95.f
+                )
+            );
+
+            menu->addChild(button);
+        }
+
+        // ==================================
+        // DIFFICULTY SELECTION MARKER
+        // ==================================
+
+        m_marker = getGameSprite(
+            "difficultySelected_001.png"
+        );
+
+        if (m_marker) {
+            m_marker->setVisible(false);
+            menu->addChild(m_marker, -1);
+        }
+
+        // ==================================
+        // CANCEL BUTTON
+        // ==================================
+
+        auto cancelSprite =
+            ButtonSprite::create("Cancel");
+
+        cancelSprite->setScale(0.95f);
+
+        auto cancel =
+            CCMenuItemSpriteExtra::create(
+                cancelSprite,
+                this,
+                menu_selector(
+                    VisualDemonPopup::onCancel
+                )
+            );
+
+        cancel->setPosition(
+            CCPoint(130.f, 25.f)
+        );
+
+        menu->addChild(cancel);
+
+        // ==================================
+        // SUBMIT BUTTON
+        // ==================================
+
+        auto submitSprite =
+            ButtonSprite::create("Submit");
+
+        submitSprite->setScale(0.95f);
+
+        m_submit =
+            CCMenuItemSpriteExtra::create(
+                submitSprite,
+                this,
+                menu_selector(
+                    VisualDemonPopup::onSubmit
+                )
+            );
+
+        m_submit->setPosition(
+            CCPoint(250.f, 25.f)
+        );
+
+        m_submit->setEnabled(false);
+
+        submitSprite->setColor(
+            ccc3(120, 120, 120)
+        );
+
+        menu->addChild(m_submit);
+
+        if (m_closeBtn) {
+            m_closeBtn->setVisible(false);
+            m_closeBtn->setEnabled(false);
+        }
+
+        return true;
+    }
+
+    // ======================================
+    // SELECT DEMON DIFFICULTY
+    // ======================================
+
+    void onSelect(CCObject* sender) {
+        auto button =
+            static_cast<CCMenuItemSpriteExtra*>(
+                sender
+            );
+
+        m_selected = button->getTag();
+
+        if (m_marker) {
+            m_marker->setPosition(
+                button->getPosition()
+            );
+
+            m_marker->setVisible(true);
+        }
+
+        if (m_submit) {
+            m_submit->setEnabled(true);
+
+            auto sprite =
+                static_cast<ButtonSprite*>(
+                    m_submit->getNormalImage()
+                );
+
+            if (sprite) {
+                sprite->setColor(
+                    ccc3(255, 255, 255)
+                );
+            }
+        }
+    }
+
+    void onCancel(CCObject* sender) {
+        this->onClose(sender);
+    }
+
+    void onSubmit(CCObject*) {
+        if (m_selected == 0)
+            return;
+
+        auto popup =
+            LocalRatingLoadingPopup::create();
+
+        if (popup) {
+            popup->show();
+        }
+
+        // Local simulation only.
+    }
+
+public:
+    static VisualDemonPopup* create() {
+        auto ret = new VisualDemonPopup();
+
+        if (ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+
+        delete ret;
+        return nullptr;
+    }
+};
+
+// ==========================================
+// MODERATOR BUTTONS ON LEVEL INFO LAYER
 // ==========================================
 
 class $modify(VisualRateLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge))
             return false;
+
+        // ==================================
+        // MODERATOR STAR BUTTON
+        // ==================================
 
         auto sprite = getGameSprite(
             "GJ_starBtnMod_001.png"
@@ -613,13 +829,93 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
 
         menu->addChild(button);
 
+        // ==================================
+        // MODERATOR DEMON BUTTON
+        // Only appears on Demon levels.
+        // ==================================
+
+        if (level && level->m_demon > 0) {
+            auto demonSprite = getGameSprite(
+                "GJ_rateDiffBtnMod_001.png"
+            );
+
+            if (demonSprite) {
+                auto demonButton =
+                    CCMenuItemSpriteExtra::create(
+                        demonSprite,
+                        this,
+                        menu_selector(
+                            VisualRateLayer::onVisualDemon
+                        )
+                    );
+
+                demonButton->setID(
+                    "visual-demon-rate-button"
+                );
+
+                auto original =
+                    this->getChildByIDRecursive(
+                        "rate-button"
+                    );
+
+                CCPoint demonPosition(
+                    win.width - 25.f,
+                    25.f
+                );
+
+                if (
+                    original &&
+                    original->getParent()
+                ) {
+                    auto worldPosition =
+                        original->getParent()
+                            ->convertToWorldSpace(
+                                original->getPosition()
+                            );
+
+                    demonPosition =
+                        this->convertToNodeSpace(
+                            worldPosition
+                        );
+
+                    original->setVisible(false);
+                }
+
+                demonButton->setPosition(
+                    demonPosition
+                );
+
+                menu->addChild(demonButton);
+            } else {
+                log::warn(
+                    "Moderator demon sprite not found"
+                );
+            }
+        }
+
         this->addChild(menu, 20);
 
         return true;
     }
 
+    // ======================================
+    // OPEN MOD: SUGGEST STARS
+    // ======================================
+
     void onVisualRate(CCObject*) {
         auto popup = VisualRatePopup::create();
+
+        if (popup) {
+            popup->show();
+        }
+    }
+
+    // ======================================
+    // OPEN MOD: RATE DEMON
+    // ======================================
+
+    void onVisualDemon(CCObject*) {
+        auto popup = VisualDemonPopup::create();
 
         if (popup) {
             popup->show();
