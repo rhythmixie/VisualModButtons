@@ -1,4 +1,3 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/ui/Popup.hpp>
@@ -7,12 +6,12 @@
 #include <array>
 #include <algorithm>
 #include <functional>
-#include <cmath>
+#include <utility>
 
 using namespace geode::prelude;
 
 // ==========================================
-// ORIGINAL GEOMETRY DASH TEXTURES
+// ORIGINAL GEOMETRY DASH SPRITES
 // ==========================================
 
 static CCSprite* getGameSprite(const char* name) {
@@ -34,7 +33,7 @@ static CCSprite* getGameSprite(const char* name) {
 }
 
 // ==========================================
-// FIXED SIZE HELPERS
+// SIZE HELPERS
 // ==========================================
 
 static void fitNode(
@@ -78,7 +77,7 @@ static void fitNodeUniform(
 }
 
 // ==========================================
-// FIXED BUTTON CONTAINER
+// FIXED CONTAINER
 // ==========================================
 
 static CCNode* createFixedContainer(
@@ -99,15 +98,46 @@ static CCNode* createFixedContainer(
 }
 
 // ==========================================
-// FIXED ACTION BUTTON
+// CENTERED TEXT
+// ==========================================
+
+static CCLabelBMFont* createCenteredLabel(
+    const char* text,
+    float scale,
+    float x,
+    float y
+) {
+    auto label = CCLabelBMFont::create(
+        text,
+        "bigFont.fnt"
+    );
+
+    if (!label)
+        return nullptr;
+
+    label->setAnchorPoint(
+        CCPoint(0.5f, 0.5f)
+    );
+
+    label->setScale(scale);
+
+    label->setPosition(
+        CCPoint(x, y)
+    );
+
+    return label;
+}
+
+// ==========================================
+// ACTION BUTTONS
 // ==========================================
 
 static CCMenuItemSpriteExtra* createActionButton(
     const char* text,
     CCObject* target,
     SEL_MenuHandler selector,
-    float width = 100.f,
-    float height = 28.f
+    float width = 105.f,
+    float height = 30.f
 ) {
     auto sprite = ButtonSprite::create(text);
 
@@ -119,14 +149,21 @@ static CCMenuItemSpriteExtra* createActionButton(
         height
     );
 
-    fitNode(sprite, width, height);
+    fitNodeUniform(
+        sprite,
+        width,
+        height
+    );
 
     sprite->setAnchorPoint(
         CCPoint(0.5f, 0.5f)
     );
 
     sprite->setPosition(
-        CCPoint(width / 2.f, height / 2.f)
+        CCPoint(
+            width / 2.f,
+            height / 2.f
+        )
     );
 
     sprite->setTag(1001);
@@ -150,7 +187,7 @@ static CCMenuItemSpriteExtra* createActionButton(
 }
 
 // ==========================================
-// ENABLE / DISABLE ACTION BUTTON
+// ACTION BUTTON STATE
 // ==========================================
 
 static void setActionEnabled(
@@ -181,11 +218,109 @@ static void setActionEnabled(
 }
 
 // ==========================================
-// LOCAL RATING LOADING POPUP
+// DIFFICULTY SPRITES
 // ==========================================
 
-class LocalRatingLoadingPopup : public geode::Popup {
+static const std::array<const char*, 11>
+    STAR_FACES = {
+
+        "diffIcon_00_btn_001.png",
+        "diffIcon_auto_btn_001.png",
+        "diffIcon_01_btn_001.png",
+        "diffIcon_02_btn_001.png",
+        "diffIcon_03_btn_001.png",
+        "diffIcon_03_btn_001.png",
+        "diffIcon_04_btn_001.png",
+        "diffIcon_04_btn_001.png",
+        "diffIcon_05_btn_001.png",
+        "diffIcon_05_btn_001.png",
+        "diffIcon_06_btn_001.png"
+    };
+
+static const std::array<const char*, 11>
+    STAR_NAMES = {
+
+        "NA",
+        "Auto",
+        "Easy",
+        "Normal",
+        "Hard",
+        "Hard",
+        "Harder",
+        "Harder",
+        "Insane",
+        "Insane",
+        "Demon"
+    };
+
+static const std::array<const char*, 5>
+    DEMON_FACES = {
+
+        "diffIcon_07_btn_001.png",
+        "diffIcon_08_btn_001.png",
+        "diffIcon_06_btn_001.png",
+        "diffIcon_09_btn_001.png",
+        "diffIcon_10_btn_001.png"
+    };
+
+static const std::array<const char*, 5>
+    DEMON_NAMES = {
+
+        "Easy",
+        "Medium",
+        "Hard",
+        "Insane",
+        "Extreme"
+    };
+
+// ==========================================
+// NATIVE DIFFICULTY SCALE
+// ==========================================
+
+static void scaleDifficultyFace(
+    CCSprite* face,
+    float targetBodySize
+) {
+    if (!face)
+        return;
+
+    auto reference = getGameSprite(
+        "diffIcon_00_btn_001.png"
+    );
+
+    if (!reference) {
+        fitNodeUniform(
+            face,
+            targetBodySize,
+            targetBodySize
+        );
+
+        return;
+    }
+
+    float referenceHeight =
+        reference->getContentSize().height;
+
+    if (referenceHeight <= 0.f)
+        return;
+
+    // Use a common scale for every difficulty.
+    // Do not stretch horns or facial features.
+
+    face->setScale(
+        targetBodySize / referenceHeight
+    );
+}
+
+// ==========================================
+// LOCAL RATING CONFIRMATION
+// ==========================================
+
+class LocalRatingLoadingPopup
+    : public geode::Popup {
+
 protected:
+
     CCNode* m_spinner = nullptr;
     CCLabelTTF* m_status = nullptr;
 
@@ -194,7 +329,9 @@ protected:
 
     std::function<void()> m_closeCallback;
 
-    bool init(std::function<void()> callback) {
+    bool init(
+        std::function<void()> callback
+    ) {
         if (!Popup::init(
             205.f,
             105.f,
@@ -203,7 +340,11 @@ protected:
             return false;
         }
 
-        m_closeCallback = callback;
+        m_closeCallback = std::move(callback);
+
+        // ==================================
+        // LOADING SPINNER
+        // ==================================
 
         auto spinner = CCSprite::create(
             "loadingCircle.png"
@@ -214,16 +355,6 @@ protected:
             spinner->setOpacity(150);
 
             m_spinner = spinner;
-        } else {
-            auto fallback = CCLabelBMFont::create(
-                "C",
-                "bigFont.fnt"
-            );
-
-            if (fallback) {
-                fallback->setScale(1.2f);
-                m_spinner = fallback;
-            }
         }
 
         if (m_spinner) {
@@ -246,8 +377,12 @@ protected:
             );
         }
 
+        // ==================================
+        // STATUS TEXT
+        // ==================================
+
         m_status = CCLabelTTF::create(
-            "Sending rating...",
+            "Simulating rating...",
             "Arial",
             12.f
         );
@@ -263,14 +398,20 @@ protected:
             );
         }
 
+        // ==================================
+        // LOCAL DELAY
+        // ==================================
+
         this->runAction(
             CCSequence::create(
+
                 CCDelayTime::create(1.5f),
 
                 CCCallFunc::create(
                     this,
                     callfunc_selector(
-                        LocalRatingLoadingPopup::finishLoading
+                        LocalRatingLoadingPopup
+                            ::finishLoading
                     )
                 ),
 
@@ -282,7 +423,7 @@ protected:
     }
 
     // ======================================
-    // FINISH LOADING
+    // FINISH LOCAL SIMULATION
     // ======================================
 
     void finishLoading() {
@@ -316,42 +457,27 @@ protected:
                 CCPoint(102.5f, 65.f)
             );
 
-            check->setScale(1.5f);
+            fitNodeUniform(
+                check,
+                38.f,
+                38.f
+            );
 
             m_mainLayer->addChild(
                 check,
                 4
             );
-        } else {
-            auto fallback = CCLabelBMFont::create(
-                "OK",
-                "bigFont.fnt"
-            );
-
-            if (fallback) {
-                fallback->setColor(
-                    ccc3(100, 255, 50)
-                );
-
-                fallback->setPosition(
-                    CCPoint(102.5f, 65.f)
-                );
-
-                m_mainLayer->addChild(
-                    fallback,
-                    4
-                );
-            }
         }
 
         if (m_status) {
             m_status->setString(
-                "Rating submitted!"
+                "Local rating complete!"
             );
         }
 
-        // Local visual simulation only.
-        // No network requests.
+        // No server requests.
+        // No moderator privileges.
+        // Local simulation only.
     }
 
     // ======================================
@@ -370,7 +496,9 @@ protected:
             m_spinner->stopAllActions();
         }
 
-        auto callback = m_closeCallback;
+        auto callback = std::move(
+            m_closeCallback
+        );
 
         m_closeCallback = nullptr;
 
@@ -386,13 +514,16 @@ protected:
     }
 
 public:
+
     static LocalRatingLoadingPopup* create(
         std::function<void()> callback
     ) {
-        auto ret = new LocalRatingLoadingPopup();
+        auto ret =
+            new LocalRatingLoadingPopup();
 
-        if (ret->init(callback)) {
+        if (ret->init(std::move(callback))) {
             ret->autorelease();
+
             return ret;
         }
 
@@ -403,13 +534,20 @@ public:
 };
 
 // ==========================================
-// SHARED RATING POPUP
+// BASE RATING POPUP
 // ==========================================
 
-class BaseVisualRatingPopup : public geode::Popup {
+class BaseVisualRatingPopup
+    : public geode::Popup {
+
 protected:
+
     bool m_submitting = false;
     bool m_ratingClosing = false;
+
+    // ======================================
+    // HIDE DEFAULT CLOSE BUTTON
+    // ======================================
 
     void hideOriginalCloseButton() {
         if (m_closeBtn) {
@@ -417,6 +555,10 @@ protected:
             m_closeBtn->setEnabled(false);
         }
     }
+
+    // ======================================
+    // SUBMIT LOCAL RATING
+    // ======================================
 
     void submitRating() {
         if (m_submitting || m_ratingClosing)
@@ -428,6 +570,7 @@ protected:
 
         auto popup =
             LocalRatingLoadingPopup::create(
+
                 [owner]() {
                     owner->closeAfterSubmission();
                 }
@@ -435,11 +578,16 @@ protected:
 
         if (!popup) {
             m_submitting = false;
+
             return;
         }
 
         popup->show();
     }
+
+    // ======================================
+    // CLOSE AFTER CONFIRMATION
+    // ======================================
 
     void closeAfterSubmission() {
         m_submitting = false;
@@ -469,14 +617,22 @@ protected:
 // MOD: SUGGEST STARS
 // ==========================================
 
-class VisualRatePopup : public BaseVisualRatingPopup {
+class VisualRatePopup
+    : public BaseVisualRatingPopup {
+
+private:
+
     CCMenu* m_menu = nullptr;
 
     CCMenuItemSpriteExtra* m_submit = nullptr;
     CCMenuItemSpriteExtra* m_preview = nullptr;
 
     CCNode* m_previewContent = nullptr;
-    CCNode* m_ring = nullptr;
+
+    CCSprite* m_featuredSprite = nullptr;
+    CCSprite* m_difficultyFace = nullptr;
+
+    CCLabelBMFont* m_difficultyLabel = nullptr;
 
     int m_stars = 0;
 
@@ -485,14 +641,24 @@ class VisualRatePopup : public BaseVisualRatingPopup {
     std::array<CCNode*, 10> m_gray{};
     std::array<CCNode*, 10> m_green{};
 
+    static constexpr float POPUP_WIDTH = 380.f;
+    static constexpr float POPUP_HEIGHT = 180.f;
+
+    static constexpr float STAR_WIDTH = 36.f;
+    static constexpr float STAR_HEIGHT = 30.f;
+
+    static constexpr float STAR_TEXT_SCALE = 0.50f;
+
+    static constexpr float FACE_SIZE = 36.f;
+
     // ======================================
-    // INITIALIZE STARS POPUP
+    // INITIALIZE POPUP
     // ======================================
 
     bool init() {
         if (!Popup::init(
-            380.f,
-            180.f,
+            POPUP_WIDTH,
+            POPUP_HEIGHT,
             "GJ_square01.png"
         )) {
             return false;
@@ -507,19 +673,40 @@ class VisualRatePopup : public BaseVisualRatingPopup {
         m_menu = CCMenu::create();
 
         m_menu->setPosition(
-            CCPoint(0, 0)
+            CCPoint(0.f, 0.f)
         );
 
-        m_mainLayer->addChild(m_menu, 2);
+        m_mainLayer->addChild(
+            m_menu,
+            2
+        );
 
-        // ==================================
-        // CREATE STAR BUTTONS
-        // ==================================
+        if (!createStarButtons())
+            return false;
 
+        if (!createDifficultyPreview())
+            return false;
+
+        if (!createBottomButtons())
+            return false;
+
+        updatePreview();
+
+        hideOriginalCloseButton();
+
+        return true;
+    }
+
+    // ======================================
+    // STAR BUTTONS
+    // ======================================
+
+    bool createStarButtons() {
         for (int i = 0; i < 10; ++i) {
+
             auto box = createFixedContainer(
-                35,
-                29
+                STAR_WIDTH,
+                STAR_HEIGHT
             );
 
             auto gray = ButtonSprite::create(
@@ -547,39 +734,55 @@ class VisualRatePopup : public BaseVisualRatingPopup {
             if (!gray || !green)
                 return false;
 
-            // Both backgrounds share identical
-            // dimensions and positions.
+            // Both backgrounds use the same
+            // fixed dimensions and position.
 
-            for (auto bg : {gray, green}) {
-                fitNode(bg, 35, 29);
+            for (auto background : {gray, green}) {
 
-                bg->setPosition(
-                    CCPoint(17.5f, 14.5f)
+                fitNode(
+                    background,
+                    STAR_WIDTH,
+                    STAR_HEIGHT
                 );
 
-                box->addChild(bg);
+                background->setAnchorPoint(
+                    CCPoint(0.5f, 0.5f)
+                );
+
+                background->setPosition(
+                    CCPoint(
+                        STAR_WIDTH / 2.f,
+                        STAR_HEIGHT / 2.f
+                    )
+                );
+
+                box->addChild(background);
             }
 
+            gray->setVisible(true);
             green->setVisible(false);
 
             m_gray[i] = gray;
             m_green[i] = green;
 
-            // The number is independent from
-            // the background to prevent stretching.
+            // Independent number label.
+            // Its color and scale never change.
 
-            auto label = CCLabelBMFont::create(
+            auto number = createCenteredLabel(
                 std::to_string(i + 1).c_str(),
-                "bigFont.fnt"
+                STAR_TEXT_SCALE,
+                STAR_WIDTH / 2.f,
+                STAR_HEIGHT / 2.f
             );
 
-            label->setScale(0.40f);
+            if (!number)
+                return false;
 
-            label->setPosition(
-                CCPoint(17.5f, 14.5f)
+            number->setColor(
+                ccc3(255, 255, 255)
             );
 
-            box->addChild(label, 2);
+            box->addChild(number, 2);
 
             auto button =
                 CCMenuItemSpriteExtra::create(
@@ -590,24 +793,41 @@ class VisualRatePopup : public BaseVisualRatingPopup {
                     )
                 );
 
+            if (!button)
+                return false;
+
             button->setTag(i + 1);
 
+            button->setAnchorPoint(
+                CCPoint(0.5f, 0.5f)
+            );
+
+            float x =
+                52.f + (i % 5) * 54.f;
+
+            float y =
+                116.f - (i / 5) * 46.f;
+
             button->setPosition(
-                CCPoint(
-                    48.f + (i % 5) * 53.f,
-                    116.f - (i / 5) * 46.f
-                )
+                CCPoint(x, y)
             );
 
             m_menu->addChild(button);
         }
 
-        // ==================================
-        // CLICKABLE DIFFICULTY PREVIEW
-        // ==================================
+        return true;
+    }
 
+    // ======================================
+    // DIFFICULTY PREVIEW
+    // ======================================
+
+    bool createDifficultyPreview() {
         m_previewContent =
-            createFixedContainer(64, 68);
+            createFixedContainer(
+                66.f,
+                68.f
+            );
 
         m_preview =
             CCMenuItemSpriteExtra::create(
@@ -618,18 +838,23 @@ class VisualRatePopup : public BaseVisualRatingPopup {
                 )
             );
 
+        if (!m_preview)
+            return false;
+
         m_preview->setPosition(
-            CCPoint(332, 93)
+            CCPoint(332.f, 93.f)
         );
 
         m_menu->addChild(m_preview);
 
-        updatePreview();
+        return true;
+    }
 
-        // ==================================
-        // CANCEL BUTTON
-        // ==================================
+    // ======================================
+    // BOTTOM BUTTONS
+    // ======================================
 
+    bool createBottomButtons() {
         auto cancel = createActionButton(
             "Cancel",
             this,
@@ -637,10 +862,6 @@ class VisualRatePopup : public BaseVisualRatingPopup {
                 VisualRatePopup::onCancel
             )
         );
-
-        // ==================================
-        // SUBMIT BUTTON
-        // ==================================
 
         m_submit = createActionButton(
             "Submit",
@@ -654,11 +875,11 @@ class VisualRatePopup : public BaseVisualRatingPopup {
             return false;
 
         cancel->setPosition(
-            CCPoint(130, 25)
+            CCPoint(130.f, 25.f)
         );
 
         m_submit->setPosition(
-            CCPoint(250, 25)
+            CCPoint(250.f, 25.f)
         );
 
         m_menu->addChild(cancel);
@@ -669,151 +890,151 @@ class VisualRatePopup : public BaseVisualRatingPopup {
             false
         );
 
-        hideOriginalCloseButton();
-
         return true;
     }
 
     // ======================================
-    // UPDATE DIFFICULTY PREVIEW
+    // FEATURED SPRITE
     // ======================================
 
-    void updatePreview() {
-        m_previewContent
-            ->removeAllChildrenWithCleanup(true);
+    void createFeaturedSprite() {
+        m_featuredSprite = getGameSprite(
+            "GJ_featuredCoin_001.png"
+        );
 
-        const char* faces[] = {
-            "diffIcon_00_btn_001.png",
-            "diffIcon_auto_btn_001.png",
-            "diffIcon_01_btn_001.png",
-            "diffIcon_02_btn_001.png",
-            "diffIcon_03_btn_001.png",
-            "diffIcon_03_btn_001.png",
-            "diffIcon_04_btn_001.png",
-            "diffIcon_04_btn_001.png",
-            "diffIcon_05_btn_001.png",
-            "diffIcon_05_btn_001.png",
-            "diffIcon_06_btn_001.png"
-        };
+        if (!m_featuredSprite)
+            return;
 
-        const char* names[] = {
-            "NA",
-            "Auto",
-            "Easy",
-            "Normal",
-            "Hard",
-            "Hard",
-            "Harder",
-            "Harder",
-            "Insane",
-            "Insane",
-            "Demon"
-        };
+        auto size =
+            m_featuredSprite->getContentSize();
 
-        // ==================================
-        // FEATURED RING
-        // ==================================
-
-        auto ring = CCDrawNode::create();
-
-        std::array<CCPoint, 64> vertices{};
-
-        for (int i = 0; i < 64; ++i) {
-            float angle =
-                6.2831853f * i / 64.f;
-
-            vertices[i] = CCPoint(
-                21.f * std::cos(angle),
-                21.f * std::sin(angle)
+        if (size.width > 0.f) {
+            m_featuredSprite->setScale(
+                48.f / size.width
             );
         }
 
-        ring->drawPolygon(
-            vertices.data(),
-            64,
-            ccc4f(0, 0, 0, 0),
-            1.5f,
-            ccc4f(1, 0.85f, 0, 1)
+        // The original sprite has a vertical
+        // offset inside its source rectangle.
+
+        m_featuredSprite->setAnchorPoint(
+            CCPoint(0.5f, 0.607f)
         );
 
-        ring->setPosition(
-            CCPoint(32, 43)
+        m_featuredSprite->setPosition(
+            CCPoint(33.f, 43.f)
         );
 
-        ring->setVisible(
+        m_featuredSprite->setVisible(
             m_featured && m_stars > 0
         );
 
-        m_previewContent->addChild(ring);
+        m_previewContent->addChild(
+            m_featuredSprite,
+            0
+        );
+    }
 
-        m_ring = ring;
+    // ======================================
+    // UPDATE DIFFICULTY
+    // ======================================
+
+    void updatePreview() {
+        if (!m_previewContent)
+            return;
+
+        m_featuredSprite = nullptr;
+        m_difficultyFace = nullptr;
+        m_difficultyLabel = nullptr;
+
+        m_previewContent
+            ->removeAllChildrenWithCleanup(true);
+
+        // Use the original Featured texture
+        // instead of drawing a yellow circle.
+
+        createFeaturedSprite();
 
         // ==================================
         // DIFFICULTY FACE
         // ==================================
 
-        if (auto face = getGameSprite(
-            faces[m_stars]
-        )) {
-            auto size = face->getContentSize();
+        m_difficultyFace = getGameSprite(
+            STAR_FACES[m_stars]
+        );
 
-            if (size.height > 0) {
-                face->setScale(
-                    40.f / size.height
-                );
-            }
+        if (m_difficultyFace) {
 
-            face->setPosition(
-                CCPoint(32, 43)
+            scaleDifficultyFace(
+                m_difficultyFace,
+                FACE_SIZE
+            );
+
+            m_difficultyFace->setAnchorPoint(
+                CCPoint(0.5f, 0.5f)
+            );
+
+            m_difficultyFace->setPosition(
+                CCPoint(33.f, 43.f)
             );
 
             m_previewContent->addChild(
-                face,
+                m_difficultyFace,
                 1
             );
         }
 
         // ==================================
-        // DIFFICULTY NAME
+        // DIFFICULTY TEXT
         // ==================================
 
-        auto label = CCLabelBMFont::create(
-            names[m_stars],
-            "bigFont.fnt"
-        );
+        m_difficultyLabel =
+            createCenteredLabel(
+                STAR_NAMES[m_stars],
+                0.43f,
+                33.f,
+                13.f
+            );
 
-        label->setScale(0.42f);
-
-        label->setPosition(
-            CCPoint(32, 12)
-        );
-
-        m_previewContent->addChild(
-            label,
-            2
-        );
+        if (m_difficultyLabel) {
+            m_previewContent->addChild(
+                m_difficultyLabel,
+                2
+            );
+        }
     }
 
     // ======================================
-    // SELECT STAR RATING
+    // SELECT STARS
     // ======================================
 
     void onSelect(CCObject* sender) {
         if (m_submitting)
             return;
 
-        m_stars =
+        auto button =
             static_cast<CCMenuItemSpriteExtra*>(
                 sender
-            )->getTag();
+            );
+
+        int stars = button->getTag();
+
+        if (stars < 1 || stars > 10)
+            return;
+
+        m_stars = stars;
 
         for (int i = 0; i < 10; ++i) {
+
+            bool selected =
+                i + 1 == m_stars;
+
             m_gray[i]->setVisible(
-                i + 1 != m_stars
+                !selected
             );
 
             m_green[i]->setVisible(
-                i + 1 == m_stars
+                selected
             );
         }
 
@@ -826,17 +1047,19 @@ class VisualRatePopup : public BaseVisualRatingPopup {
     }
 
     // ======================================
-    // TOGGLE FEATURED RING
+    // TOGGLE FEATURED
     // ======================================
 
     void onFeatured(CCObject*) {
-        if (m_submitting || !m_stars)
+        if (m_submitting || m_stars == 0)
             return;
 
         m_featured = !m_featured;
 
-        if (m_ring) {
-            m_ring->setVisible(m_featured);
+        if (m_featuredSprite) {
+            m_featuredSprite->setVisible(
+                m_featured
+            );
         }
     }
 
@@ -849,17 +1072,20 @@ class VisualRatePopup : public BaseVisualRatingPopup {
     }
 
     void onSubmit(CCObject*) {
-        if (m_stars) {
-            submitRating();
-        }
+        if (m_stars <= 0)
+            return;
+
+        submitRating();
     }
 
 public:
+
     static VisualRatePopup* create() {
         auto ret = new VisualRatePopup();
 
         if (ret->init()) {
             ret->autorelease();
+
             return ret;
         }
 
@@ -873,26 +1099,41 @@ public:
 // MOD: RATE DEMON
 // ==========================================
 
-class VisualDemonPopup : public BaseVisualRatingPopup {
+class VisualDemonPopup
+    : public BaseVisualRatingPopup {
+
+private:
+
+    CCMenu* m_menu = nullptr;
+
     CCMenuItemSpriteExtra* m_submit = nullptr;
 
     int m_selected = 0;
 
-    struct State {
+    struct DemonState {
         CCSprite* face = nullptr;
-        CCLabelBMFont* label = nullptr;
+
+        CCLabelBMFont* firstLine = nullptr;
+        CCLabelBMFont* secondLine = nullptr;
     };
 
-    std::array<State, 5> m_states{};
+    std::array<DemonState, 5> m_states{};
+
+    static constexpr float POPUP_WIDTH = 380.f;
+    static constexpr float POPUP_HEIGHT = 180.f;
+
+    static constexpr float DEMON_FACE_SIZE = 31.f;
+
+    static constexpr float DEMON_TEXT_SCALE = 0.36f;
 
     // ======================================
-    // INITIALIZE DEMON POPUP
+    // INITIALIZE POPUP
     // ======================================
 
     bool init() {
         if (!Popup::init(
-            380.f,
-            180.f,
+            POPUP_WIDTH,
+            POPUP_HEIGHT,
             "GJ_square01.png"
         )) {
             return false;
@@ -904,83 +1145,107 @@ class VisualDemonPopup : public BaseVisualRatingPopup {
             0.85f
         );
 
-        auto menu = CCMenu::create();
+        m_menu = CCMenu::create();
 
-        menu->setPosition(
-            CCPoint(0, 0)
+        m_menu->setPosition(
+            CCPoint(0.f, 0.f)
         );
 
-        m_mainLayer->addChild(menu, 2);
+        m_mainLayer->addChild(
+            m_menu,
+            2
+        );
 
-        // ==================================
-        // DEMON TEXTURES WITHOUT TEXT
-        // ==================================
+        if (!createDemonButtons())
+            return false;
 
-        const char* faces[] = {
-            "diffIcon_07_btn_001.png",
-            "diffIcon_08_btn_001.png",
-            "diffIcon_06_btn_001.png",
-            "diffIcon_09_btn_001.png",
-            "diffIcon_10_btn_001.png"
-        };
+        if (!createBottomButtons())
+            return false;
 
-        const char* names[] = {
-            "Easy\nDemon",
-            "Medium\nDemon",
-            "Hard\nDemon",
-            "Insane\nDemon",
-            "Extreme\nDemon"
-        };
+        refresh();
 
-        // ==================================
-        // CREATE DEMON BUTTONS
-        // ==================================
+        hideOriginalCloseButton();
 
+        return true;
+    }
+
+    // ======================================
+    // DEMON DIFFICULTIES
+    // ======================================
+
+    bool createDemonButtons() {
         for (int i = 0; i < 5; ++i) {
+
             auto box = createFixedContainer(
-                62,
-                70
+                60.f,
+                65.f
             );
 
+            // ==============================
+            // ORIGINAL DEMON FACE
+            // ==============================
+
             auto face = getGameSprite(
-                faces[i]
+                DEMON_FACES[i]
             );
 
             if (!face)
                 return false;
 
-            fitNodeUniform(
+            scaleDifficultyFace(
                 face,
-                44,
-                40
+                DEMON_FACE_SIZE
+            );
+
+            face->setAnchorPoint(
+                CCPoint(0.5f, 0.5f)
             );
 
             face->setPosition(
-                CCPoint(31, 48)
+                CCPoint(30.f, 46.f)
             );
 
-            box->addChild(face);
+            box->addChild(face, 1);
 
-            // Only one difficulty label.
-            // No duplicate Demon text.
+            // ==============================
+            // FIRST CENTERED TEXT LINE
+            // ==============================
 
-            auto label = CCLabelBMFont::create(
-                names[i],
-                "bigFont.fnt"
-            );
+            auto firstLine =
+                createCenteredLabel(
+                    DEMON_NAMES[i],
+                    DEMON_TEXT_SCALE,
+                    30.f,
+                    21.f
+                );
 
-            label->setScale(0.40f);
+            // ==============================
+            // SECOND CENTERED TEXT LINE
+            // ==============================
 
-            label->setPosition(
-                CCPoint(31, 15)
-            );
+            auto secondLine =
+                createCenteredLabel(
+                    "Demon",
+                    DEMON_TEXT_SCALE,
+                    30.f,
+                    10.f
+                );
 
-            box->addChild(label);
+            if (!firstLine || !secondLine)
+                return false;
+
+            box->addChild(firstLine, 2);
+            box->addChild(secondLine, 2);
 
             m_states[i] = {
                 face,
-                label
+                firstLine,
+                secondLine
             };
+
+            // ==============================
+            // CLICKABLE DEMON BUTTON
+            // ==============================
 
             auto button =
                 CCMenuItemSpriteExtra::create(
@@ -991,22 +1256,33 @@ class VisualDemonPopup : public BaseVisualRatingPopup {
                     )
                 );
 
+            if (!button)
+                return false;
+
             button->setTag(i + 1);
+
+            button->setAnchorPoint(
+                CCPoint(0.5f, 0.5f)
+            );
 
             button->setPosition(
                 CCPoint(
-                    54.f + i * 68.f,
-                    96
+                    70.f + i * 60.f,
+                    91.f
                 )
             );
 
-            menu->addChild(button);
+            m_menu->addChild(button);
         }
 
-        // ==================================
-        // CANCEL BUTTON
-        // ==================================
+        return true;
+    }
 
+    // ======================================
+    // BOTTOM BUTTONS
+    // ======================================
+
+    bool createBottomButtons() {
         auto cancel = createActionButton(
             "Cancel",
             this,
@@ -1014,10 +1290,6 @@ class VisualDemonPopup : public BaseVisualRatingPopup {
                 VisualDemonPopup::onCancel
             )
         );
-
-        // ==================================
-        // SUBMIT BUTTON
-        // ==================================
 
         m_submit = createActionButton(
             "Submit",
@@ -1031,38 +1303,51 @@ class VisualDemonPopup : public BaseVisualRatingPopup {
             return false;
 
         cancel->setPosition(
-            CCPoint(130, 25)
+            CCPoint(130.f, 25.f)
         );
 
         m_submit->setPosition(
-            CCPoint(250, 25)
+            CCPoint(250.f, 25.f)
         );
 
-        menu->addChild(cancel);
-        menu->addChild(m_submit);
-
-        // All demons start dimmed.
-
-        refresh();
-
-        hideOriginalCloseButton();
+        m_menu->addChild(cancel);
+        m_menu->addChild(m_submit);
 
         return true;
     }
 
     // ======================================
-    // UPDATE DEMON SELECTION
+    // UPDATE SELECTED DEMON
     // ======================================
 
     void refresh() {
         for (int i = 0; i < 5; ++i) {
-            auto color =
-                i + 1 == m_selected
-                    ? ccc3(255, 255, 255)
-                    : ccc3(145, 145, 145);
 
-            m_states[i].face->setColor(color);
-            m_states[i].label->setColor(color);
+            bool selected =
+                i + 1 == m_selected;
+
+            ccColor3B color =
+                selected
+                    ? ccc3(255, 255, 255)
+                    : ccc3(165, 165, 165);
+
+            if (m_states[i].face) {
+                m_states[i].face->setColor(
+                    color
+                );
+            }
+
+            if (m_states[i].firstLine) {
+                m_states[i].firstLine->setColor(
+                    color
+                );
+            }
+
+            if (m_states[i].secondLine) {
+                m_states[i].secondLine->setColor(
+                    color
+                );
+            }
         }
 
         setActionEnabled(
@@ -1072,17 +1357,24 @@ class VisualDemonPopup : public BaseVisualRatingPopup {
     }
 
     // ======================================
-    // SELECT DEMON DIFFICULTY
+    // SELECT DEMON
     // ======================================
 
     void onSelect(CCObject* sender) {
         if (m_submitting)
             return;
 
-        m_selected =
+        auto button =
             static_cast<CCMenuItemSpriteExtra*>(
                 sender
-            )->getTag();
+            );
+
+        int selected = button->getTag();
+
+        if (selected < 1 || selected > 5)
+            return;
+
+        m_selected = selected;
 
         refresh();
     }
@@ -1096,17 +1388,20 @@ class VisualDemonPopup : public BaseVisualRatingPopup {
     }
 
     void onSubmit(CCObject*) {
-        if (m_selected) {
-            submitRating();
-        }
+        if (m_selected <= 0)
+            return;
+
+        submitRating();
     }
 
 public:
+
     static VisualDemonPopup* create() {
         auto ret = new VisualDemonPopup();
 
         if (ret->init()) {
             ret->autorelease();
+
             return ret;
         }
 
@@ -1117,10 +1412,13 @@ public:
 };
 
 // ==========================================
-// MODERATOR BUTTONS ON LEVEL INFO LAYER
+// LEVEL INFO LAYER
 // ==========================================
 
-class $modify(VisualRateLayer, LevelInfoLayer) {
+class $modify(
+    VisualRateLayer,
+    LevelInfoLayer
+) {
 
     bool init(
         GJGameLevel* level,
@@ -1143,7 +1441,7 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
     }
 
     // ======================================
-    // ADD MODERATOR STAR BUTTON
+    // MODERATOR STAR BUTTON
     // ======================================
 
     void addVisualStarButton() {
@@ -1227,7 +1525,7 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
     }
 
     // ======================================
-    // ADD MODERATOR DEMON BUTTON
+    // MODERATOR DEMON BUTTON
     // ======================================
 
     void addVisualDemonButton() {
@@ -1243,8 +1541,8 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
             return;
         }
 
-        // Find the original demon rating button
-        // and preserve its exact position.
+        // Find the original button and reuse
+        // its exact position and dimensions.
 
         CCNode* original =
             this->getChildByIDRecursive(
@@ -1290,15 +1588,11 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
         auto originalSize =
             original->getContentSize();
 
-        auto originalScaleX =
+        float originalScaleX =
             original->getScaleX();
 
-        auto originalScaleY =
+        float originalScaleY =
             original->getScaleY();
-
-        // ==================================
-        // FIXED SIZE DEMON BUTTON
-        // ==================================
 
         float width = originalSize.width;
         float height = originalSize.height;
@@ -1362,30 +1656,21 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
         );
 
         // ==================================
-        // USE ORIGINAL PARENT MENU
+        // ORIGINAL PARENT MENU
         // ==================================
 
         auto originalMenu =
             typeinfo_cast<CCMenu*>(parent);
 
         if (originalMenu) {
+
             originalMenu->addChild(
                 demonButton,
                 original->getZOrder() + 1
             );
 
-            original->setVisible(false);
-
-            auto oldButton =
-                typeinfo_cast<CCMenuItem*>(
-                    original
-                );
-
-            if (oldButton) {
-                oldButton->setEnabled(false);
-            }
-
         } else {
+
             auto menu = CCMenu::create();
 
             menu->setID(
@@ -1402,22 +1687,20 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
             );
 
             menu->addChild(demonButton);
+        }
 
-            original->setVisible(false);
+        original->setVisible(false);
 
-            auto oldButton =
-                typeinfo_cast<CCMenuItem*>(
-                    original
-                );
+        auto oldButton =
+            typeinfo_cast<CCMenuItem*>(original);
 
-            if (oldButton) {
-                oldButton->setEnabled(false);
-            }
+        if (oldButton) {
+            oldButton->setEnabled(false);
         }
     }
 
     // ======================================
-    // OPEN MOD: SUGGEST STARS
+    // OPEN SUGGEST STARS
     // ======================================
 
     void onVisualRate(CCObject*) {
@@ -1429,7 +1712,7 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
     }
 
     // ======================================
-    // OPEN MOD: RATE DEMON
+    // OPEN RATE DEMON
     // ======================================
 
     void onVisualDemon(CCObject*) {
