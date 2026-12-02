@@ -5,6 +5,7 @@
 
 using namespace geode::prelude;
 
+// Load original Geometry Dash sprites.
 static CCSprite* getGameSprite(const char* name) {
     auto cache = CCSpriteFrameCache::sharedSpriteFrameCache();
 
@@ -22,6 +23,7 @@ static CCSprite* getGameSprite(const char* name) {
     return CCSprite::createWithSpriteFrame(frame);
 }
 
+// Local moderator rating popup.
 class VisualRatePopup : public geode::Popup {
 protected:
     CCMenu* m_starsMenu = nullptr;
@@ -42,9 +44,10 @@ protected:
         );
 
         m_starsMenu = CCMenu::create();
-        m_starsMenu->setPosition({0.f, 0.f});
+        m_starsMenu->setPosition(CCPoint(0.f, 0.f));
         m_mainLayer->addChild(m_starsMenu, 2);
 
+        // Create buttons from 1 to 10.
         for (int i = 1; i <= 10; i++) {
             auto number = std::to_string(i);
 
@@ -67,33 +70,39 @@ protected:
 
             button->setTag(i);
 
-            button->setPosition({
+            button->setPosition(CCPoint(
                 48.f + ((i - 1) % 5) * 53.f,
                 116.f - ((i - 1) / 5) * 46.f
-            });
+            ));
 
             m_starsMenu->addChild(button);
         }
 
+        // Default difficulty face.
         m_face = getGameSprite(
             "difficulty_00_btn_001.png"
         );
 
         if (m_face) {
-            m_face->setPosition({333.f, 100.f});
+            m_face->setPosition(CCPoint(333.f, 100.f));
             m_face->setScale(0.85f);
             m_mainLayer->addChild(m_face, 3);
         }
 
+        // Difficulty name.
         m_difficultyLabel = CCLabelBMFont::create(
             "NA",
             "bigFont.fnt"
         );
 
         m_difficultyLabel->setScale(0.45f);
-        m_difficultyLabel->setPosition({333.f, 65.f});
+        m_difficultyLabel->setPosition(
+            CCPoint(333.f, 65.f)
+        );
+
         m_mainLayer->addChild(m_difficultyLabel, 3);
 
+        // Cancel button.
         auto cancelSprite = ButtonSprite::create("Cancel");
         cancelSprite->setScale(0.85f);
 
@@ -103,9 +112,10 @@ protected:
             menu_selector(VisualRatePopup::onCancel)
         );
 
-        cancel->setPosition({130.f, 26.f});
+        cancel->setPosition(CCPoint(130.f, 26.f));
         m_starsMenu->addChild(cancel);
 
+        // Submit button.
         auto submitSprite = ButtonSprite::create("Submit");
         submitSprite->setScale(0.85f);
 
@@ -115,14 +125,16 @@ protected:
             menu_selector(VisualRatePopup::onSubmitLocal)
         );
 
-        m_submit->setPosition({250.f, 26.f});
+        m_submit->setPosition(CCPoint(250.f, 26.f));
         m_submit->setEnabled(false);
         submitSprite->setColor(ccc3(120, 120, 120));
 
         m_starsMenu->addChild(m_submit);
 
+        // Hide the default close button.
         if (m_closeBtn) {
             m_closeBtn->setVisible(false);
+            m_closeBtn->setEnabled(false);
         }
 
         return true;
@@ -137,9 +149,9 @@ protected:
         if (m_selectedStars < 1 || m_selectedStars > 10)
             return;
 
-        CCObject* object;
-
-        CCARRAY_FOREACH(m_starsMenu->getChildren(), object) {
+        // Modern Geode iteration API.
+        // CCARRAY_FOREACH was removed in Geode v5.
+        for (auto object : m_starsMenu->getChildrenExt()) {
             auto button =
                 static_cast<CCMenuItemSpriteExtra*>(object);
 
@@ -206,23 +218,27 @@ protected:
                 break;
         }
 
+        // Update difficulty sprite.
         auto newFace = getGameSprite(faceName);
 
         if (newFace) {
-            if (m_face)
+            if (m_face) {
                 m_face->removeFromParentAndCleanup(true);
+            }
 
             m_face = newFace;
-            m_face->setPosition({333.f, 100.f});
+            m_face->setPosition(CCPoint(333.f, 100.f));
             m_face->setScale(0.85f);
 
             m_mainLayer->addChild(m_face, 3);
         }
 
+        // Update difficulty text.
         if (m_difficultyLabel) {
             m_difficultyLabel->setString(difficulty);
         }
 
+        // Enable Submit after selecting stars.
         if (m_submit) {
             m_submit->setEnabled(true);
 
@@ -230,8 +246,9 @@ protected:
                 m_submit->getNormalImage()
             );
 
-            if (sprite)
+            if (sprite) {
                 sprite->setColor(ccc3(255, 255, 255));
+            }
         }
     }
 
@@ -243,9 +260,10 @@ protected:
         if (m_selectedStars == 0)
             return;
 
-        // Local simulation only.
-        // No network requests.
+        // Visual simulation only.
+        // No server requests.
         // No account permission changes.
+        // No actual rating is submitted.
 
         this->onClose(sender);
     }
@@ -264,11 +282,13 @@ public:
     }
 };
 
+// Add moderator star button to LevelInfoLayer.
 class $modify(VisualRateLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge))
             return false;
 
+        // Original blue moderator star button.
         auto sprite = getGameSprite(
             "GJ_starBtnMod_001.png"
         );
@@ -288,16 +308,18 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
 
         auto menu = CCMenu::create();
         menu->setID("visual-moderator-menu");
-        menu->setPosition({0.f, 0.f});
+        menu->setPosition(CCPoint(0.f, 0.f));
 
         auto win =
             CCDirector::sharedDirector()->getWinSize();
 
-        CCPoint position = {
+        // Default button position.
+        CCPoint position(
             25.f,
             win.height / 2.f + 50.f
-        };
+        );
 
+        // Position above the original copy button.
         auto copyButton =
             this->getChildByIDRecursive("copy-button");
 
@@ -310,10 +332,11 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
             auto localPosition =
                 this->convertToNodeSpace(worldPosition);
 
-            position = {
+            // Explicit CCPoint constructor.
+            position = CCPoint(
                 localPosition.x,
                 localPosition.y + 50.f
-            };
+            );
         }
 
         button->setPosition(position);
@@ -327,7 +350,8 @@ class $modify(VisualRateLayer, LevelInfoLayer) {
     void onVisualRate(CCObject*) {
         auto popup = VisualRatePopup::create();
 
-        if (popup)
+        if (popup) {
             popup->show();
+        }
     }
 };
