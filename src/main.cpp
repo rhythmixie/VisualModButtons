@@ -908,9 +908,18 @@ private:
     // ORIGINAL FEATURED / EPIC SPRITES
     // ======================================
 
+
     void createFeaturedSprite() {
+        if (m_ratingState == RatingState::Normal ||
+            m_stars == 0)
+            return;
+
+        const bool isDemon = m_stars == 10;
+        const bool isEpic =
+            m_ratingState == RatingState::Epic;
+
         m_featuredSprite = getGameSprite(
-            m_ratingState == RatingState::Epic
+            isEpic
                 ? "GJ_epicCoin_001.png"
                 : "GJ_featuredCoin_001.png"
         );
@@ -921,35 +930,28 @@ private:
         auto size =
             m_featuredSprite->getContentSize();
 
+        float targetWidth =
+            isEpic ? 55.f :
+            isDemon ? 48.f : 42.5f;
+
         if (size.width > 0.f) {
             m_featuredSprite->setScale(
-                (
-                    m_ratingState == RatingState::Epic
-                        ? 55.f
-                        : 48.f
-                ) / size.width
+                targetWidth / size.width
             );
         }
-
-        // Original textures have different
-        // vertical offsets in their rectangles.
 
         m_featuredSprite->setAnchorPoint(
             CCPoint(
                 0.5f,
-                m_ratingState == RatingState::Epic
-                    ? 0.628f
-                    : 0.607f
+                isEpic ? 0.628f : 0.607f
             )
         );
 
         m_featuredSprite->setPosition(
-            CCPoint(33.f, 43.f)
-        );
-
-        m_featuredSprite->setVisible(
-            m_ratingState != RatingState::Normal
-            && m_stars > 0
+            CCPoint(
+                33.f,
+                isEpic ? 47.f : 43.f
+            )
         );
 
         m_previewContent->addChild(
@@ -973,14 +975,7 @@ private:
         m_previewContent
             ->removeAllChildrenWithCleanup(true);
 
-        // Use original Featured and Epic
-        // textures from GJ_GameSheet03.
-
         createFeaturedSprite();
-
-        // ==================================
-        // DIFFICULTY FACE
-        // ==================================
 
         m_difficultyFace = getGameSprite(
             STAR_FACES[m_stars]
@@ -988,16 +983,26 @@ private:
 
         if (m_difficultyFace) {
 
-            // Keep Demon at its original size.
-            // Reduce regular difficulties so
-            // the Featured border is visible.
+            if (m_stars == 10) {
 
-            scaleDifficultyFace(
-                m_difficultyFace,
-                m_stars == 10
-                    ? FACE_SIZE
-                    : 32.f
-            );
+                // Preserve the original Demon size.
+
+                scaleDifficultyFace(
+                    m_difficultyFace,
+                    FACE_SIZE
+                );
+
+            } else {
+
+                // Uniform scaling using the actual
+                // dimensions of each regular face.
+
+                fitNodeUniform(
+                    m_difficultyFace,
+                    32.f,
+                    32.f
+                );
+            }
 
             m_difficultyFace->setAnchorPoint(
                 CCPoint(0.5f, 0.5f)
@@ -1012,10 +1017,6 @@ private:
                 1
             );
         }
-
-        // ==================================
-        // DIFFICULTY TEXT
-        // ==================================
 
         m_difficultyLabel =
             createCenteredLabel(
