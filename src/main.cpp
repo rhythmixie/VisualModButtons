@@ -636,7 +636,18 @@ private:
 
     int m_stars = 0;
 
-    bool m_featured = false;
+    // ======================================
+    // NORMAL / FEATURED / EPIC
+    // ======================================
+
+    enum class RatingState {
+        Normal,
+        Featured,
+        Epic
+    };
+
+    RatingState m_ratingState =
+        RatingState::Normal;
 
     std::array<CCNode*, 10> m_gray{};
     std::array<CCNode*, 10> m_green{};
@@ -894,12 +905,14 @@ private:
     }
 
     // ======================================
-    // FEATURED SPRITE
+    // ORIGINAL FEATURED / EPIC SPRITES
     // ======================================
 
     void createFeaturedSprite() {
         m_featuredSprite = getGameSprite(
-            "GJ_featuredCoin_001.png"
+            m_ratingState == RatingState::Epic
+                ? "GJ_epicCoin_001.png"
+                : "GJ_featuredCoin_001.png"
         );
 
         if (!m_featuredSprite)
@@ -910,15 +923,24 @@ private:
 
         if (size.width > 0.f) {
             m_featuredSprite->setScale(
-                48.f / size.width
+                (
+                    m_ratingState == RatingState::Epic
+                        ? 55.f
+                        : 48.f
+                ) / size.width
             );
         }
 
-        // The original sprite has a vertical
-        // offset inside its source rectangle.
+        // Original textures have different
+        // vertical offsets in their rectangles.
 
         m_featuredSprite->setAnchorPoint(
-            CCPoint(0.5f, 0.607f)
+            CCPoint(
+                0.5f,
+                m_ratingState == RatingState::Epic
+                    ? 0.628f
+                    : 0.607f
+            )
         );
 
         m_featuredSprite->setPosition(
@@ -926,7 +948,8 @@ private:
         );
 
         m_featuredSprite->setVisible(
-            m_featured && m_stars > 0
+            m_ratingState != RatingState::Normal
+            && m_stars > 0
         );
 
         m_previewContent->addChild(
@@ -950,8 +973,8 @@ private:
         m_previewContent
             ->removeAllChildrenWithCleanup(true);
 
-        // Use the original Featured texture
-        // instead of drawing a yellow circle.
+        // Use original Featured and Epic
+        // textures from GJ_GameSheet03.
 
         createFeaturedSprite();
 
@@ -965,9 +988,15 @@ private:
 
         if (m_difficultyFace) {
 
+            // Keep Demon at its original size.
+            // Reduce regular difficulties so
+            // the Featured border is visible.
+
             scaleDifficultyFace(
                 m_difficultyFace,
-                FACE_SIZE
+                m_stars == 10
+                    ? FACE_SIZE
+                    : 32.f
             );
 
             m_difficultyFace->setAnchorPoint(
@@ -1024,6 +1053,18 @@ private:
 
         m_stars = stars;
 
+        // Epic is only available for Demon.
+        // Switching to another difficulty
+        // converts Epic back to Featured.
+
+        if (
+            m_stars != 10 &&
+            m_ratingState == RatingState::Epic
+        ) {
+            m_ratingState =
+                RatingState::Featured;
+        }
+
         for (int i = 0; i < 10; ++i) {
 
             bool selected =
@@ -1047,20 +1088,40 @@ private:
     }
 
     // ======================================
-    // TOGGLE FEATURED
+    // FEATURED / EPIC CYCLE
     // ======================================
 
     void onFeatured(CCObject*) {
         if (m_submitting || m_stars == 0)
             return;
 
-        m_featured = !m_featured;
+        switch (m_ratingState) {
 
-        if (m_featuredSprite) {
-            m_featuredSprite->setVisible(
-                m_featured
-            );
+            case RatingState::Normal:
+
+                m_ratingState =
+                    RatingState::Featured;
+
+                break;
+
+            case RatingState::Featured:
+
+                m_ratingState =
+                    m_stars == 10
+                        ? RatingState::Epic
+                        : RatingState::Normal;
+
+                break;
+
+            case RatingState::Epic:
+
+                m_ratingState =
+                    RatingState::Normal;
+
+                break;
         }
+
+        updatePreview();
     }
 
     // ======================================
